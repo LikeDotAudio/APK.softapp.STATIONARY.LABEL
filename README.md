@@ -22,3 +22,7 @@ this browser and **Save** / **Open…** move it as a `.label.json`. The launcher
 - [Delivery](Documentation/🌍Publishing/DELIVERY.md) — which image carries it and where it lands.
 
 Remote: https://github.com/LikeDotAudio/APK.softapp.STATIONARY.LABEL
+
+<!-- wiki:smoke -->
+**Smoke test** — ❌ FAIL 1/2 since 2026-11-07 17:03 EST — [results](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md)
+<!-- /wiki:smoke -->
