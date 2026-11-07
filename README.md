@@ -17,4 +17,8 @@ this browser and **Save** / **Open…** move it as a `.label.json`. The launcher
   to size, arrows nudge (Shift ×10), Del removes, Ctrl+D duplicates, *Fit text to box* sizes
   the text to fill its box.
 
+- [Principles](Documentation/🏛Philosophy/PRINCIPLES.md) — what it keeps, and where it falls short.
+- [Architecture](Documentation/🧩Manual and Artifacts/ARCHITECTURE.md) — how it is used, its parts, and its data flow.
+- [Delivery](Documentation/🌍Publishing/DELIVERY.md) — which image carries it and where it lands.
+
 Remote: https://github.com/LikeDotAudio/APK.softapp.STATIONARY.LABEL
