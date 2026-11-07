@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LABEL</title>
+    <!-- The house palette (WEB.Frontend-Assets), for the screen chrome only. -->
+    <link rel="stylesheet" href="/FrontEnd/shared/apk-palette.css">
+    <!-- The print page size is written here by setPageRule() just before printing. -->
+    <style id="pageRule">@page { size: 101.6mm 152.4mm; margin: 0; }</style>
+    <style>
+        /* THE SCREEN CHROME'S COLOURS, by role. The labels themselves are paper
+           (white) and ink (black) and never follow a theme -- they are what prints.
+           Each role reads the house palette; the value after the comma is for this
+           page opened straight from a checkout, where the shared sheet is absent. */
+        :root {
+            --desk: var(--surface, #eceff3);
+            --bar-bg: var(--surface-raised, #ffffff);
+            --bar-text: var(--text, #222222);
+            --bar-muted: var(--text-muted, #666666);
+            --bar-border: var(--border, #cccccc);
+            --bar-accent: var(--accent, #0066cc);
+            --bar-accent-hover: var(--accent-hover, #004fb3);
+            --bar-on-accent: var(--on-accent, #ffffff);
+            --bar-accent-soft: var(--accent-tint, rgba(0, 102, 204, 0.15));
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--desk);
+            color: var(--bar-text);
+            font: 13px/1.3 system-ui, sans-serif;
+        }
+
+        /* ---- top bar ---- */
+        .bar {
+            position: sticky; top: 0; z-index: 50;
+            display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+            padding: 8px 14px;
+            background: var(--bar-bg);
+            border-bottom: 1px solid var(--bar-border);
+        }
+        .bar h1 { font-size: 15px; margin: 0 8px 0 0; letter-spacing: 0.08em; }
+        .bar label { display: flex; align-items: center; gap: 6px; color: var(--bar-muted); }
+        .bar .spacer { flex: 1; }
+        button, select, input, textarea {
+            font: inherit; color: var(--bar-text);
+            background: var(--bar-bg);
+            border: 1px solid var(--bar-border); border-radius: 4px;
+        }
+        button { padding: 4px 10px; cursor: pointer; }
+        button:hover { border-color: var(--bar-accent); }
+        button.primary { background: var(--bar-accent); border-color: var(--bar-accent); color: var(--bar-on-accent); font-weight: 600; }
+        button.primary:hover { background: var(--bar-accent-hover); }
+        button.on { background: var(--bar-accent-soft); border-color: var(--bar-accent); }
+        select, input { padding: 3px 5px; }
+
+        /* ---- workspace: the two designers side by side, then the properties ---- */
+        .work { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+        .designers { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; gap: 24px; align-items: flex-start; justify-content: center; overflow-x: auto; padding: 6px; }
+        .designer { display: flex; flex-direction: column; gap: 6px; }
+        .designer header { display: flex; align-items: center; gap: 8px; }
+        .designer header strong { flex: 1; }
+        .designer.active header strong { color: var(--bar-accent); }
+        .frame { position: relative; box-shadow: 0 1px 6px rgba(0,0,0,0.18); outline: 2px solid transparent; outline-offset: 3px; }
+        .designer.active .frame { outline-color: var(--bar-accent); }
+
+        /* The stock: real millimetres, scaled on screen by the zoom (transform). */
+        .stock {
+            position: absolute; left: 0; top: 0;
+            transform-origin: 0 0;
+            background: #ffffff;
+            overflow: hidden;
+            touch-action: none;
+            cursor: crosshair;
+        }
+        .stock.grid {
+            background-image:
+                linear-gradient(to right, rgba(0, 102, 204, 0.18) var(--px), transparent var(--px)),
+                linear-gradient(to bottom, rgba(0, 102, 204, 0.18) var(--px), transparent var(--px));
+            background-size: 5mm 5mm;
+        }
+
+        /* A text box. Its box is in mm; its content is rotated inside it. */
+        .tbox { position: absolute; cursor: move; }
+        .tbox.border { outline: 0.3mm solid #000000; outline-offset: -0.3mm; }
+        .tbox .tx {
+            position: absolute; left: 50%; top: 50%;
+            display: flex; flex-direction: column;
+            color: #000000;
+            white-space: pre-wrap; overflow-wrap: anywhere;
+            line-height: 1.15;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .tbox.empty .tx::after { content: 'double-click to type'; color: #aaaaaa; font-style: italic; font-weight: normal; }
+        .tbox:hover { box-shadow: 0 0 0 0.3mm var(--bar-accent-soft); }
+        .tbox.sel { box-shadow: 0 0 0 0.3mm var(--bar-accent); }
+        .handle {
+            position: absolute; width: 2.4mm; height: 2.4mm;
+            background: var(--bar-bg); border: 0.3mm solid var(--bar-accent);
+            margin: -1.2mm 0 0 -1.2mm; z-index: 5;
+        }
+        .handle[data-h="nw"] { left: 0;    top: 0;    cursor: nwse-resize; }
+        .handle[data-h="n"]  { left: 50%;  top: 0;    cursor: ns-resize; }
+        .handle[data-h="ne"] { left: 100%; top: 0;    cursor: nesw-resize; }
+        .handle[data-h="e"]  { left: 100%; top: 50%;  cursor: ew-resize; }
+        .handle[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+        .handle[data-h="s"]  { left: 50%;  top: 100%; cursor: ns-resize; }
+        .handle[data-h="sw"] { left: 0;    top: 100%; cursor: nesw-resize; }
+        .handle[data-h="w"]  { left: 0;    top: 50%;  cursor: ew-resize; }
+        .readout { font-size: 11px; color: var(--bar-muted); min-height: 1.3em; }
+
+        /* ---- properties ---- */
+        .props {
+            width: 260px; flex-shrink: 0;
+            position: sticky; top: 60px;
+            background: var(--bar-bg); border: 1px solid var(--bar-border); border-radius: 6px;
+            padding: 12px; display: flex; flex-direction: column; gap: 10px;
+        }
+        .props h2 { font-size: 13px; margin: 0; }
+        .props .none { color: var(--bar-muted); }
+        .props .row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+        .props label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--bar-muted); }
+        .props input[type=number] { width: 100%; }
+        .props textarea { width: 100%; min-height: 70px; resize: vertical; padding: 5px; }
+        .props .btns { display: flex; flex-wrap: wrap; gap: 4px; }
+        .props .btns button { padding: 3px 8px; }
+        .hint { font-size: 11px; color: var(--bar-muted); }
+
+        @media (max-width: 760px) {
+            .work { flex-direction: column; }
+            .props { width: 100%; position: static; }
+        }
+
+        /* ---- print: only the chosen stock, at 1:1, the page is the label ---- */
+        @media print {
+            html, body { margin: 0; padding: 0; background: #ffffff; }
+            .bar, .props, .designer header, .readout,
+            #apk-softapp-help, #apk-softapp-help-btn, #apk-softapp-problems { display: none !important; }
+            .work, .designers { display: block; padding: 0; margin: 0; }
+            .designer { display: none; }
+            body.print-portrait .designer[data-stock="portrait"],
+            body.print-landscape .designer[data-stock="landscape"] { display: block; }
+            .frame { box-shadow: none !important; outline: none !important; width: auto !important; height: auto !important; }
+            .stock { position: static; transform: none !important; background-image: none !important; }
+            .tbox.sel, .tbox:hover { box-shadow: none !important; }
+            .tbox.empty .tx::after { content: none; }
+            .handle { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bar">
+        <h1>LABEL</h1>
+        <label>Snap
+            <select id="snap">
+                <option value="0">off</option>
+                <option value="0.5">0.5 mm</option>
+                <option value="1" selected>1 mm</option>
+                <option value="2.5">2.5 mm</option>
+                <option value="5">5 mm</option>
+            </select>
+        </label>
+        <label>Zoom <input type="range" id="zoom" min="0.5" max="3" step="0.1" value="1.5"> <span id="zoomVal">150 %</span></label>
+        <button id="btnFit" title="Zoom so both labels fit side by side">Fit</button>
+        <label><input type="checkbox" id="showGrid" checked> 5 mm guide</label>
+        <span class="spacer"></span>
+        <button id="btnNew" title="Clear both labels">New</button>
+        <button id="btnOpen" title="Open a saved .label.json">Open…</button>
+        <button id="btnSave" title="Save both labels as one .label.json">Save</button>
+        <input type="file" id="fileIn" accept=".json,application/json" hidden>
+    </div>
+
+    <div class="work">
+        <div class="designers" id="designers"></div>
+
+        <aside class="props" id="props">
+            <h2>Text box</h2>
+            <div class="none" id="propsNone">Select a text box, or double-click a label to place one.</div>
+            <div id="propsBody" hidden>
+                <label>Text<textarea id="pText" spellcheck="false"></textarea></label>
+                <div class="row">
+                    <label>X (mm)<input type="number" id="pX" step="0.5"></label>
+                    <label>Y (mm)<input type="number" id="pY" step="0.5"></label>
+                    <label>Width (mm)<input type="number" id="pW" step="0.5" min="3"></label>
+                    <label>Height (mm)<input type="number" id="pH" step="0.5" min="3"></label>
+                    <label>Text height (mm)<input type="number" id="pSize" step="0.5" min="0.5"></label>
+                    <label>&nbsp;<span id="pPt" class="hint"></span></label>
+                    <label>Font
+                        <select id="pFont"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option></select>
+                    </label>
+                    <label>Rotate
+                        <select id="pRotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+                    </label>
+                </div>
+                <div class="btns">
+                    <button id="pBold" title="Bold"><b>B</b></button>
+                    <button id="pItalic" title="Italic"><i>I</i></button>
+                    <button data-align="left" title="Align left">⯇ Left</button>
+                    <button data-align="center" title="Centre">Centre</button>
+                    <button data-align="right" title="Align right">Right ⯈</button>
+                </div>
+                <div class="btns">
+                    <button data-valign="top" title="Top">Top</button>
+                    <button data-valign="middle" title="Middle">Middle</button>
+                    <button data-valign="bottom" title="Bottom">Bottom</button>
+                    <button id="pBorder" title="Draw the box's outline">Border</button>
+                </div>
+                <div class="btns">
+                    <button id="pFit" title="Text height to fill the box">Fit text to box</button>
+                    <button id="pDup" title="Duplicate (Ctrl+D)">Duplicate</button>
+                    <button id="pCopy" title="Copy to the other label">Copy to other label</button>
+                    <button id="pDel" title="Delete (Del)">Delete</button>
+                </div>
+            </div>
+            <div class="hint">
+                Double-click a label to place text there. Drag a box to move it, drag its
+                handles to size it. Arrows nudge by the snap (Shift ×10). Everything is in mm.
+            </div>
+        </aside>
+    </div>
+
+    <script src="./vendor/apk-contracts/apk-contracts.global.js"></script>
+    <script src="./vendor/apk-softapp/apk-softapp.js"></script>
+    <script src="label.js"></script>
+    <script>
+    (function () {
+        'use strict';
+        const G = window.LabelGeom;
+        const STORE = 'apk.label.design.v1';
+        const FONT_CSS = { sans: 'Helvetica, Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: '"DejaVu Sans Mono", Consolas, monospace' };
+        const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+        const $ = (id) => document.getElementById(id);
+
+        let design = load();
+        let active = 'portrait';
+        let sel = null;            // { sheet, id }
+        let zoom = 1.5;
+        const stockEls = {};
+
+        function load() {
+            try { const raw = localStorage.getItem(STORE); if (raw) return G.parseDesign(raw); } catch (e) { /* none, or blocked */ }
+            return G.emptyDesign();
+        }
+        function save() { try { localStorage.setItem(STORE, JSON.stringify(design)); } catch (e) { /* storage blocked */ } }
+
+        const boxesOf = (sheet) => design.sheets[sheet];
+        const selected = () => sel && boxesOf(sel.sheet).find(b => b.id === sel.id);
+        function replaceBox(sheet, box) {
+            const list = boxesOf(sheet);
+            const i = list.findIndex(b => b.id === box.id);
+            if (i >= 0) list[i] = box;
+        }
+
+        /* ---- build the two designers ---- */
+        function buildDesigners() {
+            const host = $('designers');
+            for (const id of Object.keys(G.STOCKS)) {
+                const s = G.STOCKS[id];
+                const d = document.createElement('section');
+                d.className = 'designer';
+                d.dataset.stock = id;
+                d.innerHTML = `
+                    <header>
+                        <strong>${s.name} <span class="hint">(${s.w} × ${s.h} mm)</span></strong>
+                        <button data-act="add">+ Text</button>
+                        <button class="primary" data-act="print">Print</button>
+                    </header>
+                    <div class="frame"><div class="stock"></div></div>
+                    <div class="readout"></div>`;
+                const stock = d.querySelector('.stock');
+                stock.style.width = s.w + 'mm';
+                stock.style.height = s.h + 'mm';
+                stockEls[id] = stock;
+                d.querySelector('[data-act="add"]').onclick = () => addText(id);
+                d.querySelector('[data-act="print"]').onclick = () => printStock(id);
+                stock.addEventListener('pointerdown', (e) => onPointerDown(e, id));
+                stock.addEventListener('dblclick', (e) => onDblClick(e, id));
+                host.appendChild(d);
+            }
+        }
+
+        function applyZoom() {
+            $('zoomVal').textContent = Math.round(zoom * 100) + ' %';
+            for (const id of Object.keys(G.STOCKS)) {
+                const s = G.STOCKS[id], stock = stockEls[id];
+                stock.style.transform = `scale(${zoom})`;
+                stock.style.setProperty('--px', (1 / zoom) + 'px');   // guide lines one screen pixel wide
+                const frame = stock.parentElement;
+                frame.style.width = (s.w * zoom) + 'mm';
+                frame.style.height = (s.h * zoom) + 'mm';
+            }
+        }
+
+        /* ---- draw ---- */
+        function styleBox(el, b) {
+            el.style.left = b.x + 'mm';
+            el.style.top = b.y + 'mm';
+            el.style.width = b.w + 'mm';
+            el.style.height = b.h + 'mm';
+            el.classList.toggle('border', b.border);
+            el.classList.toggle('empty', !b.text);
+            const tx = el.querySelector('.tx');
+            const sideways = b.rotate === 90 || b.rotate === 270;
+            tx.style.width = (sideways ? b.h : b.w) + 'mm';
+            tx.style.height = (sideways ? b.w : b.h) + 'mm';
+            tx.style.transform = `translate(-50%, -50%) rotate(${b.rotate}deg)`;
+            tx.style.fontSize = b.size + 'mm';
+            tx.style.fontFamily = FONT_CSS[b.font];
+            tx.style.fontWeight = b.bold ? '700' : '400';
+            tx.style.fontStyle = b.italic ? 'italic' : 'normal';
+            tx.style.textAlign = b.align;
+            tx.style.justifyContent = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[b.valign];
+            tx.firstChild.textContent = b.text;
+        }
+
+        function renderSheet(sheet) {
+            const stock = stockEls[sheet];
+            stock.innerHTML = '';
+            stock.classList.toggle('grid', $('showGrid').checked);
+            for (const b of boxesOf(sheet)) {
+                const el = document.createElement('div');
+                el.className = 'tbox';
+                el.dataset.id = b.id;
+                el.innerHTML = '<div class="tx"><span></span></div>';
+                if (sel && sel.sheet === sheet && sel.id === b.id) {
+                    el.classList.add('sel');
+                    for (const h of HANDLES) {
+                        const hd = document.createElement('div');
+                        hd.className = 'handle';
+                        hd.dataset.h = h;
+                        el.appendChild(hd);
+                    }
+                }
+                styleBox(el, b);
+                stock.appendChild(el);
+            }
+            document.querySelectorAll('.designer').forEach(d => d.classList.toggle('active', d.dataset.stock === active));
+        }
+
+        function render() {
+            renderSheet('portrait');
+            renderSheet('landscape');
+            renderProps();
+        }
+
+        function readout(sheet, b) {
+            const r = document.querySelector(`.designer[data-stock="${sheet}"] .readout`);
+            if (r) r.textContent = b ? `x ${b.x}  y ${b.y}  ·  ${b.w} × ${b.h} mm` : '';
+        }
+
+        /* ---- properties panel ---- */
+        function renderProps() {
+            const b = selected();
+            $('propsNone').hidden = !!b;
+            $('propsBody').hidden = !b;
+            for (const s of Object.keys(G.STOCKS)) readout(s, sel && sel.sheet === s ? b : null);
+            if (!b) return;
+            const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
+            set('pText', b.text); set('pX', b.x); set('pY', b.y); set('pW', b.w); set('pH', b.h);
+            set('pSize', b.size); set('pFont', b.font); set('pRotate', String(b.rotate));
+            $('pPt').textContent = `≈ ${Math.round(G.mmToPt(b.size) * 10) / 10} pt`;
+            $('pBold').classList.toggle('on', b.bold);
+            $('pItalic').classList.toggle('on', b.italic);
+            $('pBorder').classList.toggle('on', b.border);
+            document.querySelectorAll('[data-align]').forEach(x => x.classList.toggle('on', x.dataset.align === b.align));
+            document.querySelectorAll('[data-valign]').forEach(x => x.classList.toggle('on', x.dataset.valign === b.valign));
+        }
+
+        function edit(patch) {
+            const b = selected();
+            if (!b) return;
+            replaceBox(sel.sheet, G.clampBox({ ...b, ...patch }, G.STOCKS[sel.sheet]));
+            save();
+            render();
+        }
+
+        function wireProps() {
+            $('pText').addEventListener('input', (e) => edit({ text: e.target.value }));
+            const num = (id, key) => $(id).addEventListener('change', (e) => {
+                const v = parseFloat(e.target.value);
+                if (Number.isFinite(v)) edit({ [key]: v });
+                else renderProps();
+            });
+            num('pX', 'x'); num('pY', 'y'); num('pW', 'w'); num('pH', 'h');
+            $('pSize').addEventListener('change', (e) => {
+                const v = parseFloat(e.target.value);
+                if (Number.isFinite(v) && v > 0) edit({ size: Math.min(150, v) });
+            });
+            $('pFont').onchange = (e) => edit({ font: e.target.value });
+            $('pRotate').onchange = (e) => {
+                const b = selected();
+                if (!b) return;
+                replaceBox(sel.sheet, G.rotateBox(b, Number(e.target.value), G.STOCKS[sel.sheet]));
+                save();
+                render();
+            };
+            $('pBold').onclick = () => edit({ bold: !selected().bold });
+            $('pItalic').onclick = () => edit({ italic: !selected().italic });
+            $('pBorder').onclick = () => edit({ border: !selected().border });
+            document.querySelectorAll('[data-align]').forEach(x => x.onclick = () => edit({ align: x.dataset.align }));
+            document.querySelectorAll('[data-valign]').forEach(x => x.onclick = () => edit({ valign: x.dataset.valign }));
+            $('pFit').onclick = fitText;
+            $('pDup').onclick = duplicate;
+            $('pCopy').onclick = copyToOther;
+            $('pDel').onclick = removeSel;
+        }
+
+        /* Text height so the lines fill the box's height (line-height 1.15), then
+           shrunk until the longest line fits the width — measured, not guessed. */
+        function fitText() {
+            const b = selected();
+            if (!b) return;
+            const sideways = b.rotate === 90 || b.rotate === 270;
+            const boxW = sideways ? b.h : b.w, boxH = sideways ? b.w : b.h;
+            const lines = (b.text || ' ').split('\n');
+            let size = boxH / (lines.length * 1.15);
+            const probe = document.createElement('span');
+            probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font-family:${FONT_CSS[b.font]};font-weight:${b.bold ? 700 : 400};font-style:${b.italic ? 'italic' : 'normal'};font-size:100px`;
+            document.body.appendChild(probe);
+            let widest = 0;
+            for (const l of lines) { probe.textContent = l || ' '; widest = Math.max(widest, probe.getBoundingClientRect().width); }
+            probe.remove();
+            // `widest` is the longest line at a 100 px font, and width grows with
+            // size, so a line is (widest / 100) font-heights wide.
+            if (widest > 0) size = Math.min(size, boxW * 0.98 / (widest / 100));
+            edit({ size: Math.max(0.5, Math.floor(size * 10) / 10) });
+        }
+
+        /* ---- add / remove ---- */
+        function addText(sheet, at) {
+            const b = G.newText(G.STOCKS[sheet], at);
+            boxesOf(sheet).push(b);
+            active = sheet;
+            sel = { sheet, id: b.id };
+            save();
+            render();
+            const t = $('pText');
+            t.focus();
+            t.select();
+        }
+        function duplicate() {
+            const b = selected();
+            if (!b) return;
+            const copy = G.clampBox({ ...b, id: G.newText(G.STOCKS[sel.sheet]).id, x: b.x + 3, y: b.y + 3 }, G.STOCKS[sel.sheet]);
+            boxesOf(sel.sheet).push(copy);
+            sel = { sheet: sel.sheet, id: copy.id };
+            save();
+            render();
+        }
+        function copyToOther() {
+            const b = selected();
+            if (!b) return;
+            const to = sel.sheet === 'portrait' ? 'landscape' : 'portrait';
+            const copy = G.clampBox({ ...b, id: G.newText(G.STOCKS[to]).id }, G.STOCKS[to]);
+            boxesOf(to).push(copy);
+            active = to;
+            sel = { sheet: to, id: copy.id };
+            save();
+            render();
+        }
+        function removeSel() {
+            if (!sel) return;
+            design.sheets[sel.sheet] = boxesOf(sel.sheet).filter(b => b.id !== sel.id);
+            sel = null;
+            save();
+            render();
+        }
+
+        /* ---- pointer: select, move, size ---- */
+        function sheetPoint(e, sheet) {
+            const r = stockEls[sheet].getBoundingClientRect();
+            return { x: G.pxToMm(e.clientX - r.left, zoom), y: G.pxToMm(e.clientY - r.top, zoom) };
+        }
+
+        function onPointerDown(e, sheet) {
+            if (e.button !== 0) return;
+            active = sheet;
+            const handle = e.target.closest('.handle');
+            const boxEl = e.target.closest('.tbox');
+            if (!boxEl) { sel = null; render(); return; }
+            const id = boxEl.dataset.id;
+            if (!sel || sel.sheet !== sheet || sel.id !== id) {
+                sel = { sheet, id };
+                render();
+            }
+            e.preventDefault();
+            const start = { ...selected() };
+            const sx = e.clientX, sy = e.clientY;
+            const mode = handle ? handle.dataset.h : 'move';
+            const stock = stockEls[sheet];
+            const el = stock.querySelector(`.tbox[data-id="${id}"]`);
+            stock.setPointerCapture(e.pointerId);
+            let moved = false;
+            function move(ev) {
+                const dx = G.pxToMm(ev.clientX - sx, zoom), dy = G.pxToMm(ev.clientY - sy, zoom);
+                if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 2) return;
+                moved = true;
+                const st = G.STOCKS[sheet];
+                const b = mode === 'move' ? G.moveBox(start, dx, dy, design.snap, st)
+                                          : G.resizeBox(start, mode, dx, dy, design.snap, st);
+                replaceBox(sheet, b);
+                styleBox(el, b);
+                readout(sheet, b);
+            }
+            function up() {
+                stock.removeEventListener('pointermove', move);
+                stock.removeEventListener('pointerup', up);
+                stock.removeEventListener('pointercancel', up);
+                if (moved) save();
+                render();
+            }
+            stock.addEventListener('pointermove', move);
+            stock.addEventListener('pointerup', up);
+            stock.addEventListener('pointercancel', up);
+        }
+
+        function onDblClick(e, sheet) {
+            if (e.target.closest('.tbox')) {
+                const t = $('pText');
+                t.focus();
+                t.select();
+                return;
+            }
+            const p = sheetPoint(e, sheet);
+            addText(sheet, { x: G.snap(p.x, design.snap), y: G.snap(p.y, design.snap) });
+        }
+
+        /* ---- keys ---- */
+        document.addEventListener('keydown', (e) => {
+            const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+            if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
+            const b = selected();
+            if (e.key === 'Escape') { sel = null; render(); return; }
+            if (!b) return;
+            if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSel(); return; }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
+            const step = (design.snap || 0.5) * (e.shiftKey ? 10 : 1);
+            const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+            if (d) {
+                e.preventDefault();
+                replaceBox(sel.sheet, G.moveBox(b, d[0], d[1], design.snap, G.STOCKS[sel.sheet]));
+                save();
+                render();
+            }
+        });
+
+        /* ---- print ---- */
+        function printStock(sheet) {
+            sel = null;
+            active = sheet;
+            render();
+            $('pageRule').textContent = G.pageRule(sheet);
+            document.body.classList.remove('print-portrait', 'print-landscape');
+            document.body.classList.add('print-' + sheet);
+            window.print();
+        }
+        window.addEventListener('afterprint', () => document.body.classList.remove('print-portrait', 'print-landscape'));
+
+        /* ---- file ---- */
+        $('btnSave').onclick = () => {
+            const blob = new Blob([JSON.stringify(design, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'label.label.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        };
+        $('btnOpen').onclick = () => $('fileIn').click();
+        $('fileIn').onchange = async (e) => {
+            const f = e.target.files[0];
+            e.target.value = '';
+            if (!f) return;
+            try {
+                design = G.parseDesign(await f.text());
+                $('snap').value = String(design.snap);
+                sel = null;
+                save();
+                render();
+            } catch (err) {
+                alert('That file is not a LABEL design: ' + err.message);
+            }
+        };
+        $('btnNew').onclick = () => {
+            if (!confirm('Clear both labels?')) return;
+            design = G.emptyDesign();
+            design.snap = Number($('snap').value);
+            sel = null;
+            save();
+            render();
+        };
+
+        /* ---- bar ---- */
+        $('snap').onchange = (e) => { design.snap = Number(e.target.value); save(); };
+        $('zoom').oninput = (e) => { zoom = Number(e.target.value); applyZoom(); };
+        function fit() {
+            zoom = G.fitZoom($('designers').clientWidth - 12, 24 + 2 * 10);
+            $('zoom').value = String(zoom);
+            applyZoom();
+        }
+        $('btnFit').onclick = fit;
+        $('showGrid').onchange = render;
+
+        buildDesigners();
+        wireProps();
+        $('snap').value = String(design.snap);
+        render();
+        fit();
+
+        window.LabelPage = { get design() { return design; }, addText, printStock };
+    })();
+
+    if (window.APKSoftapp) APKSoftapp.describe({
+        name: 'LABEL',
+        does: 'A label maker: a 4 × 6 in portrait and a 6 × 4 in landscape designer side by side, where text boxes are placed, moved and sized in millimetres and one label is printed at true size.',
+        inputs: [
+            { name: 'Text boxes', from: 'typed in the designers and the Text box panel — nothing is fetched' },
+            { name: 'Saved design', from: 'Open… — a .label.json file from this computer' }
+        ],
+        outputs: [
+            { name: 'Printed label / PDF', to: 'the browser print dialog (each designer\'s Print) — one page the size of that label, no margin' },
+            { name: 'Saved design', to: 'Save — a .label.json download holding both labels' }
+        ],
+        controls: [
+            { name: '+ Text / double-click a label', how: 'places a text box (at the click when double-clicked)' },
+            { name: 'Text box', how: 'drag to move; drag any of its eight handles to size it; arrows nudge (Shift ×10)' },
+            { name: 'Text box panel', how: 'text, X/Y/width/height and text height in mm, font, rotation, bold, italic, alignment, border, fit, duplicate, copy to the other label, delete' },
+            { name: 'Snap', how: 'select — off, 0.5, 1, 2.5 or 5 mm for moving and sizing' },
+            { name: 'Zoom, 5 mm guide', how: 'on-screen scale and guide grid only; neither prints' },
+            { name: 'New / Open… / Save', how: 'clear, load or download the design' },
+            { name: 'Print', how: 'button on each designer — prints that label alone at 1:1' }
+        ],
+        problems: ['unsupported_browser', 'script_error']
+    });
+    </script>
+</body>
+</html>

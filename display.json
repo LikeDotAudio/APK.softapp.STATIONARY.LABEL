@@ -1,0 +1,12 @@
+{
+  "id": "Stationary_LABEL",
+  "name": "LABEL",
+  "icon": "🏷️",
+  "group": "Utilities",
+  "subGroup": "Stationery",
+  "kind": "web",
+  "class": "artifact",
+  "app": "APK:Softapps/STATIONARY/STATIONARY.LABEL/index.html",
+  "description": "Label maker: a 4 × 6 in portrait and a 6 × 4 in landscape designer side by side. Place, move and size text boxes in millimetres on a snap, set text height, font, rotation and alignment, and print either label at true size with no margin. Saves a .label.json. One static page, no build, nothing on the bus.",
+  "autostart": false
+}

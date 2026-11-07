@@ -1,0 +1,20 @@
+# STATIONARY.LABEL
+
+A label maker for `APK.audio`. One page in the browser holds two designers side by side: a
+**4 × 6 in portrait** label (101.6 × 152.4 mm) and a **6 × 4 in landscape** label
+(152.4 × 101.6 mm). Place text boxes on either, move them, size them by any of eight handles,
+and set each box's text height (mm, with its pt equivalent), font, bold/italic, rotation,
+alignment and border. Each designer has its own **Print**, which prints that label alone on a
+page the label's size with no margin — for a 4 × 6 thermal label printer or a PDF.
+
+Everything is in millimetres, on a 0.5 / 1 / 2.5 / 5 mm snap (or free). The design autosaves in
+this browser and **Save** / **Open…** move it as a `.label.json`. The launcher files it from
+`display.json` as Utilities → Stationery → *LABEL*.
+
+- `index.html` — the page; `label.js` — the stocks, snap, move/resize/clamp and design parsing, pure functions.
+- Test: `node --test` in this folder (Node 18+, no dependencies).
+- Use: double-click a label to place text there (or **+ Text**), drag to move, drag a handle
+  to size, arrows nudge (Shift ×10), Del removes, Ctrl+D duplicates, *Fit text to box* sizes
+  the text to fill its box.
+
+Remote: https://github.com/LikeDotAudio/APK.softapp.STATIONARY.LABEL
