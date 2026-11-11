@@ -97,6 +97,11 @@
             pointer-events: none;
         }
         .tbox.empty .tx::after { content: 'double-click to type'; color: #aaaaaa; font-style: italic; font-weight: normal; }
+        /* The other kinds draw inside the same .tx (ROAD-3632). */
+        .tbox .tx svg, .tbox .tx img { display: block; width: 100%; height: 100%; }
+        .tbox .tx .rule { position: absolute; background: #000000; }
+        .tbox .tx .shape { position: absolute; inset: 0; border: 0 solid #000000; }
+        .tbox .tx .bad { color: #d40000; font: 2.5mm/1.2 system-ui, sans-serif; white-space: normal; }
         .tbox:hover { box-shadow: 0 0 0 0.3mm var(--bar-accent-soft); }
         /* Text that does not fit its box is cut off (on screen and on paper): a red
            corner says so, on screen only (ROAD-3630). */
@@ -106,6 +111,10 @@
             pointer-events: none;
         }
         .props .warn { color: #b00000; font-size: 12px; }
+        .props [hidden] { display: none !important; }
+        .props label.check { flex-direction: row; align-items: center; gap: 6px; }
+        .designer header select { padding: 3px 4px; }
+        .bar .warn { color: #b00000; font-size: 12px; }
         .props .warn button { padding: 1px 6px; margin-left: 2px; }
 
         /* The selection and its handles: drawn over the stock, not in it, so the
@@ -163,6 +172,7 @@
             .stock { position: static; transform: none !important; background-image: none !important; }
             .tbox:hover { box-shadow: none !important; }
             .tbox.empty .tx::after { content: none; }
+            .tbox .tx .bad { visibility: hidden; }
             .tbox.over::after { content: none; display: none; }
             .overlay { display: none !important; }
         }
@@ -184,58 +194,70 @@
         <button id="btnFit" title="Zoom so both labels fit side by side">Fit</button>
         <label><input type="checkbox" id="showGrid" checked> 5 mm guide</label>
         <span class="spacer"></span>
+        <span class="warn" id="saveWarn" hidden>not autosaved: too big for this browser's storage (an image?) — use Save</span>
         <button id="btnNew" title="Clear both labels">New</button>
         <button id="btnOpen" title="Open a saved .label.json">Open…</button>
         <button id="btnSave" title="Save both labels as one .label.json">Save</button>
         <input type="file" id="fileIn" accept=".json,application/json" hidden>
+        <input type="file" id="imgIn" accept="image/*" hidden>
     </div>
 
     <div class="work">
         <div class="designers" id="designers"></div>
 
         <aside class="props" id="props">
-            <h2>Text box</h2>
-            <div class="none" id="propsNone">Select a text box, or double-click a label to place one.</div>
+            <h2 id="propsTitle">Text box</h2>
+            <div class="none" id="propsNone">Select a box, or double-click a label to place text there. <b>+ Add…</b> on each label places a Code 128, line, box or image.</div>
             <div id="propsBody" hidden>
-                <label>Text<textarea id="pText" spellcheck="false"></textarea></label>
+                <!-- data-kinds: the box kinds a control is for; renderProps hides the rest -->
+                <label data-kinds="text code128"><span id="pTextLabel">Text</span><textarea id="pText" spellcheck="false"></textarea></label>
                 <div class="row">
                     <label>X (mm)<input type="number" id="pX" step="0.5"></label>
                     <label>Y (mm)<input type="number" id="pY" step="0.5"></label>
                     <label>Width (mm)<input type="number" id="pW" step="0.5" min="3"></label>
                     <label>Height (mm)<input type="number" id="pH" step="0.5" min="3"></label>
-                    <label>Text height (mm)<input type="number" id="pSize" step="0.5" min="0.5"></label>
-                    <label>&nbsp;<span id="pPt" class="hint"></span></label>
-                    <label>Font
+                    <label data-kinds="text code128">Text height (mm)<input type="number" id="pSize" step="0.5" min="0.5"></label>
+                    <label data-kinds="text code128">&nbsp;<span id="pPt" class="hint"></span></label>
+                    <label data-kinds="text">Font
                         <select id="pFont"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option></select>
                     </label>
-                    <label>Rotate
+                    <label data-kinds="text code128 image">Rotate
                         <select id="pRotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
                     </label>
+                    <label data-kinds="line rect"><span id="pStrokeLabel">Thickness (mm)</span><input type="number" id="pStroke" step="0.1" min="0"></label>
+                    <label data-kinds="rect">Corner radius (mm)<input type="number" id="pRadius" step="0.5" min="0"></label>
+                    <label data-kinds="image">Fit
+                        <select id="pImgFit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="fill">Stretch</option></select>
+                    </label>
                 </div>
-                <div class="btns">
+                <label class="check" data-kinds="code128"><input type="checkbox" id="pHuman"> Print the text under the bars</label>
+                <label class="check" data-kinds="rect"><input type="checkbox" id="pFill"> Filled black</label>
+                <div class="btns" data-kinds="image"><button id="pImgPick" title="Choose another picture from this computer">Replace image…</button></div>
+                <div class="hint" id="pCodeInfo" data-kinds="code128"></div>
+                <div class="btns" data-kinds="text">
                     <button id="pBold" title="Bold"><b>B</b></button>
                     <button id="pItalic" title="Italic"><i>I</i></button>
                     <button data-align="left" title="Align left">⯇ Left</button>
                     <button data-align="center" title="Centre">Centre</button>
                     <button data-align="right" title="Align right">Right ⯈</button>
                 </div>
-                <div class="btns">
+                <div class="btns" data-kinds="text">
                     <button data-valign="top" title="Top">Top</button>
                     <button data-valign="middle" title="Middle">Middle</button>
                     <button data-valign="bottom" title="Bottom">Bottom</button>
                     <button id="pBorder" title="Draw the box's outline">Border</button>
                 </div>
-                <div class="warn" id="pOver" hidden>text does not fit — <button id="pOverFit" title="Text height to fill the box">Fit text to box</button></div>
+                <div class="warn" id="pOver" data-kinds="text" hidden>text does not fit — <button id="pOverFit" title="Text height to fill the box">Fit text to box</button></div>
                 <div class="btns">
-                    <button id="pFit" title="Text height to fill the box">Fit text to box</button>
+                    <button id="pFit" title="Text height to fill the box" data-kinds="text">Fit text to box</button>
                     <button id="pDup" title="Duplicate (Ctrl+D)">Duplicate</button>
                     <button id="pCopy" title="Copy to the other label">Copy to other label</button>
                     <button id="pDel" title="Delete (Del)">Delete</button>
                 </div>
             </div>
             <div class="hint">
-                Double-click a label to place text there. Drag a box to move it, drag its
-                handles to size it. Arrows nudge by the snap (Shift ×10). Everything is in mm.
+                Double-click a label to place text there; <b>+ Add…</b> places a Code 128,
+                line, box or image. Drag a box to move it, drag its handles to size it. Arrows nudge by the snap (Shift ×10). Everything is in mm.
             </div>
         </aside>
     </div>
@@ -262,7 +284,12 @@
             try { const raw = localStorage.getItem(STORE); if (raw) return G.parseDesign(raw); } catch (e) { /* none, or blocked */ }
             return G.emptyDesign();
         }
-        function save() { try { localStorage.setItem(STORE, JSON.stringify(design)); } catch (e) { /* storage blocked */ } }
+        function save() {
+            let ok = true;
+            try { localStorage.setItem(STORE, JSON.stringify(design)); } catch (e) { ok = false; /* blocked, or over quota */ }
+            const w = document.getElementById('saveWarn');
+            if (w) w.hidden = ok;
+        }
 
         const boxesOf = (sheet) => design.sheets[sheet];
         const selected = () => sel && boxesOf(sel.sheet).find(b => b.id === sel.id);
@@ -284,6 +311,10 @@
                     <header>
                         <strong>${s.name} <span class="hint">(${s.w} × ${s.h} mm)</span></strong>
                         <button data-act="add">+ Text</button>
+                        <select data-act="addkind" title="Place another kind of box on this label">
+                            <option value="">+ Add…</option><option value="code128">Code 128</option>
+                            <option value="line">Line</option><option value="rect">Box</option><option value="image">Image…</option>
+                        </select>
                         <button class="primary" data-act="print">Print</button>
                     </header>
                     <div class="frame"><div class="stock"></div><div class="overlay"></div></div>
@@ -293,6 +324,12 @@
                 stockEls[id] = stock;
                 overlayEls[id] = overlay;
                 d.querySelector('[data-act="add"]').onclick = () => addText(id);
+                d.querySelector('[data-act="addkind"]').onchange = (e) => {
+                    const kind = e.target.value;
+                    e.target.value = '';
+                    if (kind === 'image') pickImage({ sheet: id });
+                    else if (kind) addBox(id, kind);
+                };
                 d.querySelector('[data-act="print"]').onclick = () => printStock(id);
                 // on the frame, so a handle (in the overlay) and a box (in the stock) both reach it
                 d.querySelector('.frame').addEventListener('pointerdown', (e) => onPointerDown(e, id));
@@ -314,25 +351,68 @@
         }
 
         /* ---- draw ---- */
+        const KIND_NAMES = { text: 'Text box', code128: 'Code 128', line: 'Line', rect: 'Box', image: 'Image' };
+
         function styleBox(el, b) {
             el.style.left = b.x + 'mm';
             el.style.top = b.y + 'mm';
             el.style.width = b.w + 'mm';
             el.style.height = b.h + 'mm';
-            el.classList.toggle('border', b.border);
-            el.classList.toggle('empty', !b.text);
+            el.dataset.kind = b.kind;
+            el.classList.toggle('border', b.kind === 'text' && b.border);
+            el.classList.toggle('empty', b.kind === 'text' && !b.text);
             const tx = el.querySelector('.tx');
             const sideways = b.rotate === 90 || b.rotate === 270;
-            tx.style.width = (sideways ? b.h : b.w) + 'mm';
-            tx.style.height = (sideways ? b.w : b.h) + 'mm';
+            const tw = sideways ? b.h : b.w, th = sideways ? b.w : b.h;
+            tx.style.width = tw + 'mm';
+            tx.style.height = th + 'mm';
             tx.style.transform = `translate(-50%, -50%) rotate(${b.rotate}deg)`;
-            tx.style.fontSize = b.size + 'mm';
-            tx.style.fontFamily = FONT_CSS[b.font];
-            tx.style.fontWeight = b.bold ? '700' : '400';
-            tx.style.fontStyle = b.italic ? 'italic' : 'normal';
-            tx.style.textAlign = b.align;
-            tx.style.justifyContent = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[b.valign];
-            tx.firstChild.textContent = b.text;
+            if (b.kind === 'text') {
+                tx.style.fontSize = b.size + 'mm';
+                tx.style.fontFamily = FONT_CSS[b.font];
+                tx.style.fontWeight = b.bold ? '700' : '400';
+                tx.style.fontStyle = b.italic ? 'italic' : 'normal';
+                tx.style.textAlign = b.align;
+                tx.style.justifyContent = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[b.valign];
+                tx.firstChild.textContent = b.text;
+                return;
+            }
+            // the other kinds rebuild their content only when what draws it changed
+            const key = JSON.stringify(b.kind === 'image' ? [b.src.length, b.src.slice(-64), b.fit]
+                                                          : [b.kind, tw, th, b.text, b.human, b.size, b.stroke, b.fill, b.radius]);
+            if (tx.dataset.key === key) return;
+            tx.dataset.key = key;
+            if (b.kind === 'code128') {
+                try {
+                    tx.innerHTML = G.code128Svg(b.text, tw, th, { human: b.human, size: b.size, font: FONT_CSS.mono }).svg;
+                } catch (err) {
+                    tx.innerHTML = '';
+                    const bad = document.createElement('span');
+                    bad.className = 'bad';
+                    bad.textContent = err.message;
+                    tx.appendChild(bad);
+                }
+            } else if (b.kind === 'image') {
+                const img = document.createElement('img');
+                img.alt = '';
+                img.draggable = false;
+                img.src = b.src;
+                img.style.objectFit = b.fit;
+                tx.replaceChildren(img);
+            } else if (b.kind === 'line') {
+                // a rule along the box's long side, centred across the short one
+                const r = document.createElement('div');
+                r.className = 'rule';
+                const across = b.stroke + 'mm';
+                if (b.w >= b.h) Object.assign(r.style, { left: 0, right: 0, top: `calc(50% - ${b.stroke / 2}mm)`, height: across });
+                else Object.assign(r.style, { top: 0, bottom: 0, left: `calc(50% - ${b.stroke / 2}mm)`, width: across });
+                tx.replaceChildren(r);
+            } else if (b.kind === 'rect') {
+                const r = document.createElement('div');
+                r.className = 'shape';
+                Object.assign(r.style, { borderWidth: b.stroke + 'mm', borderRadius: b.radius + 'mm', background: b.fill ? '#000000' : 'transparent' });
+                tx.replaceChildren(r);
+            }
         }
 
         /* Does the text overflow its box? Measured on the laid-out block (unrotated
@@ -340,7 +420,7 @@
            Needs `el` in the document. */
         function markFit(el) {
             const tx = el.querySelector('.tx'), span = tx && tx.firstChild;
-            const over = !!span && !el.classList.contains('empty') &&
+            const over = el.dataset.kind === 'text' && !!span && !el.classList.contains('empty') &&
                 (span.scrollHeight > tx.clientHeight + 1 || span.scrollWidth > tx.clientWidth + 1);
             el.classList.toggle('over', over);
             return over;
@@ -404,9 +484,30 @@
             $('propsNone').hidden = !!b;
             $('propsBody').hidden = !b;
             for (const s of Object.keys(G.STOCKS)) readout(s, sel && sel.sheet === s ? b : null);
+            $('propsTitle').textContent = b ? KIND_NAMES[b.kind] : 'Text box';
             if (!b) return;
+            document.querySelectorAll('#propsBody [data-kinds]').forEach(n => { n.hidden = !n.dataset.kinds.split(' ').includes(b.kind); });
             const el = stockEls[sel.sheet].querySelector(`.tbox[data-id="${b.id}"]`);
-            $('pOver').hidden = !(el && el.classList.contains('over'));
+            $('pOver').hidden = !(b.kind === 'text' && el && el.classList.contains('over'));
+            $('pTextLabel').textContent = b.kind === 'code128' ? 'Data (printable ASCII)' : 'Text';
+            if (b.kind === 'line' || b.kind === 'rect') {
+                $('pStrokeLabel').textContent = b.kind === 'rect' ? 'Outline (mm, 0 = none)' : 'Thickness (mm)';
+                if (document.activeElement !== $('pStroke')) $('pStroke').value = b.stroke;
+            }
+            if (b.kind === 'rect') {
+                if (document.activeElement !== $('pRadius')) $('pRadius').value = b.radius;
+                $('pFill').checked = b.fill;
+            }
+            if (b.kind === 'image') $('pImgFit').value = b.fit;
+            if (b.kind === 'code128') {
+                $('pHuman').checked = b.human;
+                const sideways = b.rotate === 90 || b.rotate === 270;
+                try {
+                    const { module } = G.code128Svg(b.text, sideways ? b.h : b.w, sideways ? b.w : b.h, {});
+                    $('pCodeInfo').textContent = `One bar module is ${module} mm` +
+                        (module < 0.25 ? ' — under 0.25 mm may not scan: widen the box or shorten the data.' : '.');
+                } catch (err) { $('pCodeInfo').textContent = err.message; }
+            }
             const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
             set('pText', b.text); set('pX', b.x); set('pY', b.y); set('pW', b.w); set('pH', b.h);
             set('pSize', b.size); set('pFont', b.font); set('pRotate', String(b.rotate));
@@ -421,7 +522,9 @@
         function edit(patch) {
             const b = selected();
             if (!b) return;
-            replaceBox(sel.sheet, G.clampBox({ ...b, ...patch }, G.STOCKS[sel.sheet]));
+            // through parseDesign's own per-kind rules (stroke caps, sizes, a line never turned)
+            const next = G.parseDesign({ sheets: { [sel.sheet]: [{ ...b, ...patch }] } }).sheets[sel.sheet][0];
+            if (next) replaceBox(sel.sheet, next);
             save();
             render();
         }
@@ -453,6 +556,16 @@
             document.querySelectorAll('[data-valign]').forEach(x => x.onclick = () => edit({ valign: x.dataset.valign }));
             $('pFit').onclick = fitText;
             $('pOverFit').onclick = fitText;
+            const numIn = (id, key, lo) => $(id).addEventListener('change', (e) => {
+                const v = parseFloat(e.target.value);
+                if (Number.isFinite(v) && v >= lo) edit({ [key]: v });
+                else renderProps();
+            });
+            numIn('pStroke', 'stroke', 0); numIn('pRadius', 'radius', 0);
+            $('pHuman').onchange = (e) => edit({ human: e.target.checked });
+            $('pFill').onchange = (e) => edit({ fill: e.target.checked });
+            $('pImgFit').onchange = (e) => edit({ fit: e.target.value });
+            $('pImgPick').onclick = () => { const b = selected(); if (b) pickImage({ sheet: sel.sheet, replace: b.id }); };
             $('pDup').onclick = duplicate;
             $('pCopy').onclick = copyToOther;
             $('pDel').onclick = removeSel;
@@ -462,7 +575,7 @@
            shrunk until the longest line fits the width — measured, not guessed. */
         function fitText() {
             const b = selected();
-            if (!b) return;
+            if (!b || b.kind !== 'text') return;
             const sideways = b.rotate === 90 || b.rotate === 270;
             const boxW = sideways ? b.h : b.w, boxH = sideways ? b.w : b.h;
             const lines = (b.text || ' ').split('\n');
@@ -491,6 +604,41 @@
             t.focus();
             t.select();
         }
+        function addBox(sheet, kind, at, extra) {
+            const b = G.newBox(kind, G.STOCKS[sheet], at, extra);
+            boxesOf(sheet).push(b);
+            active = sheet;
+            sel = { sheet, id: b.id };
+            save();
+            render();
+            if (kind === 'code128') { const t = $('pText'); t.focus(); t.select(); }
+        }
+
+        /* A picture from this computer, kept in the design as a data URI. A new one
+           is placed 50 mm wide (or the stock's width) at the picture's own aspect. */
+        let imageTarget = null;
+        function pickImage(target) { imageTarget = target; $('imgIn').click(); }
+        $('imgIn').onchange = (e) => {
+            const f = e.target.files[0], target = imageTarget;
+            e.target.value = '';
+            imageTarget = null;
+            if (!f || !target) return;
+            const rd = new FileReader();
+            rd.onload = () => {
+                const src = String(rd.result);
+                if (target.replace) { sel = { sheet: target.sheet, id: target.replace }; edit({ src }); return; }
+                const im = new Image();
+                im.onload = () => {
+                    const st = G.STOCKS[target.sheet];
+                    const w = Math.min(50, st.w), h = im.naturalWidth ? Math.min(st.h, w * im.naturalHeight / im.naturalWidth) : 30;
+                    addBox(target.sheet, 'image', null, { src, w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 });
+                };
+                im.onerror = () => alert('That file is not a picture this browser can show.');
+                im.src = src;
+            };
+            rd.readAsDataURL(f);
+        };
+
         function duplicate() {
             const b = selected();
             if (!b) return;
@@ -571,7 +719,9 @@
         }
 
         function onDblClick(e, sheet) {
-            if (e.target.closest('.tbox')) {
+            const hit = e.target.closest('.tbox');
+            if (hit) {
+                if (hit.dataset.kind !== 'text' && hit.dataset.kind !== 'code128') return;
                 const t = $('pText');
                 t.focus();
                 t.select();
@@ -664,14 +814,15 @@
         render();
         fit();
 
-        window.LabelPage = { get design() { return design; }, addText, printStock };
+        window.LabelPage = { get design() { return design; }, addText, addBox, printStock };
     })();
 
     if (window.APKSoftapp) APKSoftapp.describe({
         name: 'LABEL',
-        does: 'A label maker: a 4 × 6 in portrait and a 6 × 4 in landscape designer side by side, where text boxes are placed, moved and sized in millimetres and one label is printed at true size.',
+        does: 'A label maker: a 4 × 6 in portrait and a 6 × 4 in landscape designer side by side, where text, Code 128 barcodes, images, lines and boxes are placed, moved and sized in millimetres and one label is printed at true size.',
         inputs: [
-            { name: 'Text boxes', from: 'typed in the designers and the Text box panel — nothing is fetched' },
+            { name: 'Text boxes and barcode data', from: 'typed in the designers and the panel — nothing is fetched' },
+            { name: 'Image', from: '+ Add… → Image… — a picture file from this computer, kept in the design' },
             { name: 'Saved design', from: 'Open… — a .label.json file from this computer' }
         ],
         outputs: [
@@ -680,8 +831,9 @@
         ],
         controls: [
             { name: '+ Text / double-click a label', how: 'places a text box (at the click when double-clicked)' },
+            { name: '+ Add…', how: 'select — places a Code 128 barcode, a line, a box or an image on that label' },
             { name: 'Text box', how: 'drag to move; drag any of its eight handles to size it; arrows nudge (Shift ×10)' },
-            { name: 'Text box panel', how: 'text, X/Y/width/height and text height in mm, font, rotation, bold, italic, alignment, border, fit, duplicate, copy to the other label, delete' },
+            { name: 'Box panel', how: 'X/Y/width/height in mm for every box; text: text, height, font, rotation, bold, italic, alignment, border, fit; Code 128: data, text under the bars, rotation; line: thickness; box: outline, radius, fill; image: fit, replace; duplicate, copy to the other label, delete' },
             { name: 'Snap', how: 'select — off, 0.5, 1, 2.5 or 5 mm for moving and sizing' },
             { name: 'Zoom, 5 mm guide', how: 'on-screen scale and guide grid only; neither prints' },
             { name: 'New / Open… / Save', how: 'clear, load or download the design' },
