@@ -98,6 +98,15 @@
         }
         .tbox.empty .tx::after { content: 'double-click to type'; color: #aaaaaa; font-style: italic; font-weight: normal; }
         .tbox:hover { box-shadow: 0 0 0 0.3mm var(--bar-accent-soft); }
+        /* Text that does not fit its box is cut off (on screen and on paper): a red
+           corner says so, on screen only (ROAD-3630). */
+        .tbox.over::after {
+            content: ''; position: absolute; right: 0; top: 0; width: 3mm; height: 3mm;
+            background: linear-gradient(to bottom left, #d40000 50%, transparent 50%);
+            pointer-events: none;
+        }
+        .props .warn { color: #b00000; font-size: 12px; }
+        .props .warn button { padding: 1px 6px; margin-left: 2px; }
 
         /* The selection and its handles: drawn over the stock, not in it, so the
            stock's clip (nothing draws past the paper) never cuts a handle in half
@@ -154,6 +163,7 @@
             .stock { position: static; transform: none !important; background-image: none !important; }
             .tbox:hover { box-shadow: none !important; }
             .tbox.empty .tx::after { content: none; }
+            .tbox.over::after { content: none; display: none; }
             .overlay { display: none !important; }
         }
     </style>
@@ -215,6 +225,7 @@
                     <button data-valign="bottom" title="Bottom">Bottom</button>
                     <button id="pBorder" title="Draw the box's outline">Border</button>
                 </div>
+                <div class="warn" id="pOver" hidden>text does not fit — <button id="pOverFit" title="Text height to fill the box">Fit text to box</button></div>
                 <div class="btns">
                     <button id="pFit" title="Text height to fill the box">Fit text to box</button>
                     <button id="pDup" title="Duplicate (Ctrl+D)">Duplicate</button>
@@ -324,6 +335,17 @@
             tx.firstChild.textContent = b.text;
         }
 
+        /* Does the text overflow its box? Measured on the laid-out block (unrotated
+           layout px, so the zoom and the turn do not matter); 1 px of slack for rounding.
+           Needs `el` in the document. */
+        function markFit(el) {
+            const tx = el.querySelector('.tx'), span = tx && tx.firstChild;
+            const over = !!span && !el.classList.contains('empty') &&
+                (span.scrollHeight > tx.clientHeight + 1 || span.scrollWidth > tx.clientWidth + 1);
+            el.classList.toggle('over', over);
+            return over;
+        }
+
         /* The selection outline and its eight handles, in the sheet's overlay at the box's mm. */
         function placeSelection(sheet, b) {
             const box = overlayEls[sheet].querySelector('.selbox');
@@ -360,6 +382,7 @@
                 }
                 styleBox(el, b);
                 stock.appendChild(el);
+                markFit(el);
             }
             document.querySelectorAll('.designer').forEach(d => d.classList.toggle('active', d.dataset.stock === active));
         }
@@ -382,6 +405,8 @@
             $('propsBody').hidden = !b;
             for (const s of Object.keys(G.STOCKS)) readout(s, sel && sel.sheet === s ? b : null);
             if (!b) return;
+            const el = stockEls[sel.sheet].querySelector(`.tbox[data-id="${b.id}"]`);
+            $('pOver').hidden = !(el && el.classList.contains('over'));
             const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
             set('pText', b.text); set('pX', b.x); set('pY', b.y); set('pW', b.w); set('pH', b.h);
             set('pSize', b.size); set('pFont', b.font); set('pRotate', String(b.rotate));
@@ -427,6 +452,7 @@
             document.querySelectorAll('[data-align]').forEach(x => x.onclick = () => edit({ align: x.dataset.align }));
             document.querySelectorAll('[data-valign]').forEach(x => x.onclick = () => edit({ valign: x.dataset.valign }));
             $('pFit').onclick = fitText;
+            $('pOverFit').onclick = fitText;
             $('pDup').onclick = duplicate;
             $('pCopy').onclick = copyToOther;
             $('pDel').onclick = removeSel;
@@ -528,6 +554,7 @@
                                           : G.resizeBox(start, mode, dx, dy, design.snap, st);
                 replaceBox(sheet, b);
                 styleBox(el, b);
+                markFit(el);
                 placeSelection(sheet, b);
                 readout(sheet, b);
             }
