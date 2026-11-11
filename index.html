@@ -58,7 +58,9 @@
 
         /* ---- workspace: the two designers side by side, then the properties ---- */
         .work { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
-        .designers { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; gap: 24px; align-items: flex-start; justify-content: center; overflow-x: auto; padding: 6px; }
+        /* The side padding keeps a handle on a label's outer edge inside this scroller
+           (a handle stands 1.2 mm × zoom past the edge: 13.6 px at 300 %). */
+        .designers { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; gap: 24px; align-items: flex-start; justify-content: center; overflow-x: auto; padding: 6px 16px; }
         .designer { display: flex; flex-direction: column; gap: 6px; }
         .designer header { display: flex; align-items: center; gap: 8px; }
         .designer header strong { flex: 1; }
@@ -96,9 +98,14 @@
         }
         .tbox.empty .tx::after { content: 'double-click to type'; color: #aaaaaa; font-style: italic; font-weight: normal; }
         .tbox:hover { box-shadow: 0 0 0 0.3mm var(--bar-accent-soft); }
-        .tbox.sel { box-shadow: 0 0 0 0.3mm var(--bar-accent); }
+
+        /* The selection and its handles: drawn over the stock, not in it, so the
+           stock's clip (nothing draws past the paper) never cuts a handle in half
+           when its box is flush with an edge (ROAD-3631). Same mm, same zoom. */
+        .overlay { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+        .overlay .selbox { position: absolute; box-shadow: 0 0 0 0.3mm var(--bar-accent); }
         .handle {
-            position: absolute; width: 2.4mm; height: 2.4mm;
+            position: absolute; width: 2.4mm; height: 2.4mm; pointer-events: auto; touch-action: none;
             background: var(--bar-bg); border: 0.3mm solid var(--bar-accent);
             margin: -1.2mm 0 0 -1.2mm; z-index: 5;
         }
@@ -145,9 +152,9 @@
             body.print-landscape .designer[data-stock="landscape"] { display: block; }
             .frame { box-shadow: none !important; outline: none !important; width: auto !important; height: auto !important; }
             .stock { position: static; transform: none !important; background-image: none !important; }
-            .tbox.sel, .tbox:hover { box-shadow: none !important; }
+            .tbox:hover { box-shadow: none !important; }
             .tbox.empty .tx::after { content: none; }
-            .handle { display: none !important; }
+            .overlay { display: none !important; }
         }
     </style>
 </head>
@@ -238,7 +245,7 @@
         let active = 'portrait';
         let sel = null;            // { sheet, id }
         let zoom = 1.5;
-        const stockEls = {};
+        const stockEls = {}, overlayEls = {};
 
         function load() {
             try { const raw = localStorage.getItem(STORE); if (raw) return G.parseDesign(raw); } catch (e) { /* none, or blocked */ }
@@ -268,15 +275,16 @@
                         <button data-act="add">+ Text</button>
                         <button class="primary" data-act="print">Print</button>
                     </header>
-                    <div class="frame"><div class="stock"></div></div>
+                    <div class="frame"><div class="stock"></div><div class="overlay"></div></div>
                     <div class="readout"></div>`;
-                const stock = d.querySelector('.stock');
-                stock.style.width = s.w + 'mm';
-                stock.style.height = s.h + 'mm';
+                const stock = d.querySelector('.stock'), overlay = d.querySelector('.overlay');
+                for (const el of [stock, overlay]) { el.style.width = s.w + 'mm'; el.style.height = s.h + 'mm'; }
                 stockEls[id] = stock;
+                overlayEls[id] = overlay;
                 d.querySelector('[data-act="add"]').onclick = () => addText(id);
                 d.querySelector('[data-act="print"]').onclick = () => printStock(id);
-                stock.addEventListener('pointerdown', (e) => onPointerDown(e, id));
+                // on the frame, so a handle (in the overlay) and a box (in the stock) both reach it
+                d.querySelector('.frame').addEventListener('pointerdown', (e) => onPointerDown(e, id));
                 stock.addEventListener('dblclick', (e) => onDblClick(e, id));
                 host.appendChild(d);
             }
@@ -286,7 +294,7 @@
             $('zoomVal').textContent = Math.round(zoom * 100) + ' %';
             for (const id of Object.keys(G.STOCKS)) {
                 const s = G.STOCKS[id], stock = stockEls[id];
-                stock.style.transform = `scale(${zoom})`;
+                stock.style.transform = overlayEls[id].style.transform = `scale(${zoom})`;
                 stock.style.setProperty('--px', (1 / zoom) + 'px');   // guide lines one screen pixel wide
                 const frame = stock.parentElement;
                 frame.style.width = (s.w * zoom) + 'mm';
@@ -316,9 +324,20 @@
             tx.firstChild.textContent = b.text;
         }
 
+        /* The selection outline and its eight handles, in the sheet's overlay at the box's mm. */
+        function placeSelection(sheet, b) {
+            const box = overlayEls[sheet].querySelector('.selbox');
+            if (!box || !b) return;
+            box.style.left = b.x + 'mm';
+            box.style.top = b.y + 'mm';
+            box.style.width = b.w + 'mm';
+            box.style.height = b.h + 'mm';
+        }
+
         function renderSheet(sheet) {
-            const stock = stockEls[sheet];
+            const stock = stockEls[sheet], overlay = overlayEls[sheet];
             stock.innerHTML = '';
+            overlay.innerHTML = '';
             stock.classList.toggle('grid', $('showGrid').checked);
             for (const b of boxesOf(sheet)) {
                 const el = document.createElement('div');
@@ -327,12 +346,17 @@
                 el.innerHTML = '<div class="tx"><span></span></div>';
                 if (sel && sel.sheet === sheet && sel.id === b.id) {
                     el.classList.add('sel');
+                    const box = document.createElement('div');
+                    box.className = 'selbox';
+                    box.dataset.id = b.id;
                     for (const h of HANDLES) {
                         const hd = document.createElement('div');
                         hd.className = 'handle';
                         hd.dataset.h = h;
-                        el.appendChild(hd);
+                        box.appendChild(hd);
                     }
+                    overlay.appendChild(box);
+                    placeSelection(sheet, b);
                 }
                 styleBox(el, b);
                 stock.appendChild(el);
@@ -479,7 +503,7 @@
             if (e.button !== 0) return;
             active = sheet;
             const handle = e.target.closest('.handle');
-            const boxEl = e.target.closest('.tbox');
+            const boxEl = handle ? handle.closest('.selbox') : e.target.closest('.tbox');
             if (!boxEl) { sel = null; render(); return; }
             const id = boxEl.dataset.id;
             if (!sel || sel.sheet !== sheet || sel.id !== id) {
@@ -491,8 +515,9 @@
             const sx = e.clientX, sy = e.clientY;
             const mode = handle ? handle.dataset.h : 'move';
             const stock = stockEls[sheet];
+            const frame = stock.parentElement;
             const el = stock.querySelector(`.tbox[data-id="${id}"]`);
-            stock.setPointerCapture(e.pointerId);
+            frame.setPointerCapture(e.pointerId);
             let moved = false;
             function move(ev) {
                 const dx = G.pxToMm(ev.clientX - sx, zoom), dy = G.pxToMm(ev.clientY - sy, zoom);
@@ -503,18 +528,19 @@
                                           : G.resizeBox(start, mode, dx, dy, design.snap, st);
                 replaceBox(sheet, b);
                 styleBox(el, b);
+                placeSelection(sheet, b);
                 readout(sheet, b);
             }
             function up() {
-                stock.removeEventListener('pointermove', move);
-                stock.removeEventListener('pointerup', up);
-                stock.removeEventListener('pointercancel', up);
+                frame.removeEventListener('pointermove', move);
+                frame.removeEventListener('pointerup', up);
+                frame.removeEventListener('pointercancel', up);
                 if (moved) save();
                 render();
             }
-            stock.addEventListener('pointermove', move);
-            stock.addEventListener('pointerup', up);
-            stock.addEventListener('pointercancel', up);
+            frame.addEventListener('pointermove', move);
+            frame.addEventListener('pointerup', up);
+            frame.addEventListener('pointercancel', up);
         }
 
         function onDblClick(e, sheet) {
@@ -598,7 +624,7 @@
         $('snap').onchange = (e) => { design.snap = Number(e.target.value); save(); };
         $('zoom').oninput = (e) => { zoom = Number(e.target.value); applyZoom(); };
         function fit() {
-            zoom = G.fitZoom($('designers').clientWidth - 12, 24 + 2 * 10);
+            zoom = G.fitZoom($('designers').clientWidth - 32, 24 + 2 * 10);
             $('zoom').value = String(zoom);
             applyZoom();
         }
