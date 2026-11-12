@@ -207,10 +207,10 @@
 
         <aside class="props" id="props">
             <h2 id="propsTitle">Text box</h2>
-            <div class="none" id="propsNone">Select a box, or double-click a label to place text there. <b>+ Add…</b> on each label places a Code 128, line, box or image.</div>
+            <div class="none" id="propsNone">Select a box, or double-click a label to place text there. <b>+ Add…</b> on each label places a Code 128, QR code, line, box or image.</div>
             <div id="propsBody" hidden>
                 <!-- data-kinds: the box kinds a control is for; renderProps hides the rest -->
-                <label data-kinds="text code128"><span id="pTextLabel">Text</span><textarea id="pText" spellcheck="false"></textarea></label>
+                <label data-kinds="text code128 qr"><span id="pTextLabel">Text</span><textarea id="pText" spellcheck="false"></textarea></label>
                 <div class="row">
                     <label>X (mm)<input type="number" id="pX" step="0.5"></label>
                     <label>Y (mm)<input type="number" id="pY" step="0.5"></label>
@@ -226,6 +226,9 @@
                     </label>
                     <label data-kinds="line rect"><span id="pStrokeLabel">Thickness (mm)</span><input type="number" id="pStroke" step="0.1" min="0"></label>
                     <label data-kinds="rect">Corner radius (mm)<input type="number" id="pRadius" step="0.5" min="0"></label>
+                    <label data-kinds="qr">Error correction
+                        <select id="pQrEc"><option value="L">L — 7 %</option><option value="M">M — 15 %</option><option value="Q">Q — 25 %</option><option value="H">H — 30 %</option></select>
+                    </label>
                     <label data-kinds="image">Fit
                         <select id="pImgFit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="fill">Stretch</option></select>
                     </label>
@@ -233,7 +236,7 @@
                 <label class="check" data-kinds="code128"><input type="checkbox" id="pHuman"> Print the text under the bars</label>
                 <label class="check" data-kinds="rect"><input type="checkbox" id="pFill"> Filled black</label>
                 <div class="btns" data-kinds="image"><button id="pImgPick" title="Choose another picture from this computer">Replace image…</button></div>
-                <div class="hint" id="pCodeInfo" data-kinds="code128"></div>
+                <div class="hint" id="pCodeInfo" data-kinds="code128 qr"></div>
                 <div class="btns" data-kinds="text">
                     <button id="pBold" title="Bold"><b>B</b></button>
                     <button id="pItalic" title="Italic"><i>I</i></button>
@@ -257,7 +260,7 @@
             </div>
             <div class="hint">
                 Double-click a label to place text there; <b>+ Add…</b> places a Code 128,
-                line, box or image. Drag a box to move it, drag its handles to size it. Arrows nudge by the snap (Shift ×10). Everything is in mm.
+                QR code, line, box or image. Drag a box to move it, drag its handles to size it. Arrows nudge by the snap (Shift ×10). Everything is in mm.
             </div>
         </aside>
     </div>
@@ -312,7 +315,7 @@
                         <strong>${s.name} <span class="hint">(${s.w} × ${s.h} mm)</span></strong>
                         <button data-act="add">+ Text</button>
                         <select data-act="addkind" title="Place another kind of box on this label">
-                            <option value="">+ Add…</option><option value="code128">Code 128</option>
+                            <option value="">+ Add…</option><option value="code128">Code 128</option><option value="qr">QR code</option>
                             <option value="line">Line</option><option value="rect">Box</option><option value="image">Image…</option>
                         </select>
                         <button class="primary" data-act="print">Print</button>
@@ -351,7 +354,7 @@
         }
 
         /* ---- draw ---- */
-        const KIND_NAMES = { text: 'Text box', code128: 'Code 128', line: 'Line', rect: 'Box', image: 'Image' };
+        const KIND_NAMES = { text: 'Text box', code128: 'Code 128', qr: 'QR code', line: 'Line', rect: 'Box', image: 'Image' };
 
         function styleBox(el, b) {
             el.style.left = b.x + 'mm';
@@ -379,12 +382,13 @@
             }
             // the other kinds rebuild their content only when what draws it changed
             const key = JSON.stringify(b.kind === 'image' ? [b.src.length, b.src.slice(-64), b.fit]
-                                                          : [b.kind, tw, th, b.text, b.human, b.size, b.stroke, b.fill, b.radius]);
+                                                          : [b.kind, tw, th, b.text, b.human, b.size, b.stroke, b.fill, b.radius, b.ec]);
             if (tx.dataset.key === key) return;
             tx.dataset.key = key;
-            if (b.kind === 'code128') {
+            if (b.kind === 'code128' || b.kind === 'qr') {
                 try {
-                    tx.innerHTML = G.code128Svg(b.text, tw, th, { human: b.human, size: b.size, font: FONT_CSS.mono }).svg;
+                    tx.innerHTML = b.kind === 'qr' ? G.qrSvg(b.text, tw, th, { ec: b.ec }).svg
+                                                   : G.code128Svg(b.text, tw, th, { human: b.human, size: b.size, font: FONT_CSS.mono }).svg;
                 } catch (err) {
                     tx.innerHTML = '';
                     const bad = document.createElement('span');
@@ -489,7 +493,7 @@
             document.querySelectorAll('#propsBody [data-kinds]').forEach(n => { n.hidden = !n.dataset.kinds.split(' ').includes(b.kind); });
             const el = stockEls[sel.sheet].querySelector(`.tbox[data-id="${b.id}"]`);
             $('pOver').hidden = !(b.kind === 'text' && el && el.classList.contains('over'));
-            $('pTextLabel').textContent = b.kind === 'code128' ? 'Data (printable ASCII)' : 'Text';
+            $('pTextLabel').textContent = { code128: 'Data (printable ASCII)', qr: 'Data (any text or URL)' }[b.kind] || 'Text';
             if (b.kind === 'line' || b.kind === 'rect') {
                 $('pStrokeLabel').textContent = b.kind === 'rect' ? 'Outline (mm, 0 = none)' : 'Thickness (mm)';
                 if (document.activeElement !== $('pStroke')) $('pStroke').value = b.stroke;
@@ -506,6 +510,14 @@
                     const { module } = G.code128Svg(b.text, sideways ? b.h : b.w, sideways ? b.w : b.h, {});
                     $('pCodeInfo').textContent = `One bar module is ${module} mm` +
                         (module < 0.25 ? ' — under 0.25 mm may not scan: widen the box or shorten the data.' : '.');
+                } catch (err) { $('pCodeInfo').textContent = err.message; }
+            }
+            if (b.kind === 'qr') {
+                $('pQrEc').value = b.ec;
+                try {
+                    const q = G.qrSvg(b.text, b.w, b.h, { ec: b.ec });
+                    $('pCodeInfo').textContent = `Version ${q.version}, ${q.size} × ${q.size} modules; one module is ${q.module} mm` +
+                        (q.module < 0.33 ? ' — under 0.33 mm may not scan: enlarge the box, shorten the data or lower the level.' : '.');
                 } catch (err) { $('pCodeInfo').textContent = err.message; }
             }
             const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
@@ -565,6 +577,7 @@
             $('pHuman').onchange = (e) => edit({ human: e.target.checked });
             $('pFill').onchange = (e) => edit({ fill: e.target.checked });
             $('pImgFit').onchange = (e) => edit({ fit: e.target.value });
+            $('pQrEc').onchange = (e) => edit({ ec: e.target.value });
             $('pImgPick').onclick = () => { const b = selected(); if (b) pickImage({ sheet: sel.sheet, replace: b.id }); };
             $('pDup').onclick = duplicate;
             $('pCopy').onclick = copyToOther;
@@ -611,7 +624,7 @@
             sel = { sheet, id: b.id };
             save();
             render();
-            if (kind === 'code128') { const t = $('pText'); t.focus(); t.select(); }
+            if (kind === 'code128' || kind === 'qr') { const t = $('pText'); t.focus(); t.select(); }
         }
 
         /* A picture from this computer, kept in the design as a data URI. A new one
@@ -721,7 +734,7 @@
         function onDblClick(e, sheet) {
             const hit = e.target.closest('.tbox');
             if (hit) {
-                if (hit.dataset.kind !== 'text' && hit.dataset.kind !== 'code128') return;
+                if (!['text', 'code128', 'qr'].includes(hit.dataset.kind)) return;
                 const t = $('pText');
                 t.focus();
                 t.select();
@@ -819,7 +832,7 @@
 
     if (window.APKSoftapp) APKSoftapp.describe({
         name: 'LABEL',
-        does: 'A label maker: a 4 × 6 in portrait and a 6 × 4 in landscape designer side by side, where text, Code 128 barcodes, images, lines and boxes are placed, moved and sized in millimetres and one label is printed at true size.',
+        does: 'A label maker: a 4 × 6 in portrait and a 6 × 4 in landscape designer side by side, where text, Code 128 barcodes, QR codes, images, lines and boxes are placed, moved and sized in millimetres and one label is printed at true size.',
         inputs: [
             { name: 'Text boxes and barcode data', from: 'typed in the designers and the panel — nothing is fetched' },
             { name: 'Image', from: '+ Add… → Image… — a picture file from this computer, kept in the design' },
@@ -831,9 +844,9 @@
         ],
         controls: [
             { name: '+ Text / double-click a label', how: 'places a text box (at the click when double-clicked)' },
-            { name: '+ Add…', how: 'select — places a Code 128 barcode, a line, a box or an image on that label' },
+            { name: '+ Add…', how: 'select — places a Code 128 barcode, a QR code, a line, a box or an image on that label' },
             { name: 'Text box', how: 'drag to move; drag any of its eight handles to size it; arrows nudge (Shift ×10)' },
-            { name: 'Box panel', how: 'X/Y/width/height in mm for every box; text: text, height, font, rotation, bold, italic, alignment, border, fit; Code 128: data, text under the bars, rotation; line: thickness; box: outline, radius, fill; image: fit, replace; duplicate, copy to the other label, delete' },
+            { name: 'Box panel', how: 'X/Y/width/height in mm for every box; text: text, height, font, rotation, bold, italic, alignment, border, fit; Code 128: data, text under the bars, rotation; QR code: data, error correction (L/M/Q/H), version and module size shown; line: thickness; box: outline, radius, fill; image: fit, replace; duplicate, copy to the other label, delete' },
             { name: 'Snap', how: 'select — off, 0.5, 1, 2.5 or 5 mm for moving and sizing' },
             { name: 'Zoom, 5 mm guide', how: 'on-screen scale and guide grid only; neither prints' },
             { name: 'New / Open… / Save', how: 'clear, load or download the design' },
