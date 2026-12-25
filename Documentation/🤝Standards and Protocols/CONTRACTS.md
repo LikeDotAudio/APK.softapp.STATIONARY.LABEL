@@ -55,3 +55,28 @@ ISO/IEC 15417 (Code 128) and ISO/IEC 18004 (QR; byte mode, versions 1-40, levels
 ## Commands and shared files
 
 `node --test` (27 cases). `vendor/apk-contracts`, `vendor/apk-softapp` are generated copies. `/FrontEnd/shared/apk-palette.css` styles the screen chrome.
+
+## Other interfaces
+
+| Contract | Value | Kept by |
+|---|---|---|
+| Download name of **Save** | `label.label.json`, `application/json`, 2-space indent | `index.html:779-786` |
+| File pickers | `.json,application/json`; `image/*` | `index.html:201-202` |
+| Box ids | `t` + time in base 36 + counter; a loaded id is kept as a string | `label.js:93`, `:477` |
+| Limits | box not less than 3 x 3 mm; text `size` 0.5-150 mm; zoom 0.5-3 | `label.js:25`, `:81-86`, `:485` |
+| Keys | Esc (drop selection or leave a field), Delete/Backspace, Ctrl/Cmd+D, arrows (snap step, or 0.5 mm when snap is off; Shift x10) | `index.html:748-764` |
+| Body classes while printing | `print-portrait`, `print-landscape` | `index.html:767-776` |
+| Designer attribute | `data-stock="portrait|landscape"` selects the printed label | `index.html:169-170` |
+| Autosave | every edit; Zoom, guide and selection are not saved | `index.html:290` |
+
+## Tests that reach outside this repository
+
+`test/label.test.js` loads `../../CAPTURE/CAPTURE.Scan/vendor/zxing-wasm-3.1.5` (two scan tests skip without it), and starts `python3` with `cv2` and `numpy` (the OpenCV test skips without them).
+
+## Audit coverage
+
+Line-by-line audit, 2026-12-24.
+
+Files read: `index.html`, `label.js`, `test/label.test.js`, `display.json`, `README.md`.
+
+First-party files not read: none. The `vendor/` copies (generated or third-party code): `vendor/apk-contracts/`, `vendor/apk-softapp/` were not read. Other `Documentation/` pages are not part of this audit.
