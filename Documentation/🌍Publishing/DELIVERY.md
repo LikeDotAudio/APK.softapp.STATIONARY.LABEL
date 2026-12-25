@@ -12,7 +12,7 @@ STATIONARY.LABEL is static files, served as they sit in the tree.
   container, port, volume or config of its own.
 - **After an edit:** run `up-stack.sh WEB.Frontend-Assets`. Then commit here and bump the
   submodule pointer in APK.audio.
-- **Tested:** `node --test` in this folder (15 cases). Driven in headless Chrome on 2026-11-07:
+- **Tested:** `node --test` in this folder (27 cases). Driven in headless Chrome on 2026-11-07:
   - placed a box with a double-click, centred on the click;
   - dragged it +10/+20 mm, which landed exactly;
   - dragged its se handle past the label's edge, which stopped at 101.6 mm;
